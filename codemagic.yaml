@@ -1,0 +1,49 @@
+
+workflows:
+  android-debug:
+    name: WINZ LIVE STUDIO APK
+    max_build_duration: 60
+
+    scripts:
+      - name: Extract and build Android APK
+        script: |
+          set -e
+
+          echo "Mencari ZIP project..."
+          ZIP="$(find "$CM_BUILD_DIR" -maxdepth 1 -type f -iname '*.zip' | head -n 1)"
+
+          if [ -z "$ZIP" ]; then
+            echo "ZIP project tidak ditemukan!"
+            exit 1
+          fi
+
+          mkdir -p "$CM_BUILD_DIR/winz_src"
+          unzip -q "$ZIP" -d "$CM_BUILD_DIR/winz_src"
+
+          echo "Mencari Gradle wrapper..."
+          GRADLEW="$(find "$CM_BUILD_DIR/winz_src" -type f -name gradlew -print -quit)"
+
+          if [ -z "$GRADLEW" ]; then
+            echo "File gradlew tidak ditemukan!"
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$GRADLEW")"
+          chmod +x "$GRADLEW"
+
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          if [ -z "$SDK" ]; then
+            echo "Android SDK tidak ditemukan!"
+            exit 1
+          fi
+
+          printf 'sdk.dir=%s\n' "$SDK" > "$PROJECT_DIR/local.properties"
+
+          cd "$PROJECT_DIR"
+          ./gradlew assembleDebug --no-daemon
+
+          mkdir -p "$CM_BUILD_DIR/output"
+          find app/build/outputs/apk -type f -name '*.apk' -exec cp {} "$CM_BUILD_DIR/output/" \;
+
+    artifacts:
+      - output/*.apk
